@@ -762,7 +762,8 @@
         '</strong> <span class="klein">' + esc(s.methode) + ' ' +
         esc(s.pad) + '</span></div>' + (s.open && s.open.length ? '<div class="fout">Open: ' + esc(s.open.join(' ')) + '</div>' : '') +
         (s.letOp && s.letOp.length ? '<div class="klein">Let op: ' + esc(s.letOp.join(' ')) + '</div>' : '') +
-        '<pre class="plan-json">' + esc(JSON.stringify(s.body, null, 2)) + '</pre></div>';
+        (s.overslaan ? '' : '<pre class="plan-json">' + esc(JSON.stringify(s.body, null, 2)) + '</pre>') +
+        (s.vervolg ? '<div class="klein">Daarna:</div><pre class="plan-json">' + esc(JSON.stringify(s.vervolg, null, 2)) + '</pre>' : '') + '</div>';
     }).join('');
   }
 
@@ -782,6 +783,8 @@
         esc(r.inschaling.trede) + '</strong> (leeftijd ' + esc(r.inschaling.leeftijd) + ') · <strong>€ ' +
         esc((r.inschaling.bedrag || 0).toFixed(2)) + '</strong> per uur<br><span class="klein">Tabelversie ' + esc(r.inschaling.versie) +
         '</span></div>') : '') +
+      (r.salaris && !r.salaris.aanmaken ? '<div class="test mt12">Salaris niet aangemaakt: Banvo voert dit met de hand in ' +
+        '(tabel/schaal/trede + bedrag): <strong>' + esc(r.salaris.tekst) + '</strong></div>' : '') +
       (r.hervatten ? '<div class="test mt12">Deze medewerker is al aangemaakt; alleen de stappen zonder ✓ worden nog uitgevoerd.</div>' : '') +
       (r.waarschuwingen.length ? '<div class="fout mt12"><strong>Niet aanmaken:</strong><br>' + r.waarschuwingen.map(esc).join('<br>') + '</div>' : '') +
       '<p class="klein">' + r.stappen.length + ' stappen, ' + open + ' open punt(en).</p>' + planHtml(r.stappen);
