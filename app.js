@@ -403,6 +403,50 @@
 
   // Alle klaarstaande (Getekend, nog niet in Nmbrs) aanmaken: eerst proefrun voor allen, dan na één bevestiging
   // alleen wie geen open punten heeft, één voor één. Geen "Toch aanmaken" in bulk.
+  $('bulkDocKnop').addEventListener('click', function () {
+    var knop = this;
+    var herstel = bezig(knop, 'Zoeken…');
+    roep('nmbrsDocumentenOverslaanBulk', [false], function (r) { herstel(); bulkDocDialoog(r.lijst); }, herstel);
+  });
+
+  function bulkDocDialoog(lijst) {
+    var achter = document.createElement('div');
+    achter.className = 'dialoog-achter';
+    achter.innerHTML = '<div class="dialoog groot" role="dialog" aria-modal="true" aria-labelledby="dTitel">' +
+      '<h2 id="dTitel">Documentstappen overslaan (staan in Drive)</h2>' +
+      '<p>Medewerkers bij wie in Nmbrs alleen nog een document-upload openstaat. Die stap telt dan als klaar (niet geüpload; ' +
+      'het document staat in Drive), komt in het logboek, en Nmbrs verwerkt gaat aan.</p>' +
+      (lijst.length ? '<ul>' + lijst.map(function (x) {
+        return '<li data-doc="' + esc(x.id) + '"><strong>' + esc(x.naam) + '</strong> <span class="klein">(' + esc(x.id) + ') – ' +
+          esc(x.documenten.join(', ')) + '</span> <span class="bulk-uitkomst"></span></li>';
+      }).join('') + '</ul>' : '<p class="klein">Niemand.</p>') +
+      '<div class="dialoog-knoppen"><button class="knop licht" data-keuze="nee">Sluiten</button>' +
+      (lijst.length ? '<button class="knop" data-keuze="ja">Bevestigen: ' + lijst.length + ' overslaan</button>' : '') + '</div></div>';
+    var bezigMet = false;
+    achter.addEventListener('click', function (e) {
+      if (e.target === achter && !bezigMet) return achter.remove();
+      var k = e.target.closest('[data-keuze]');
+      if (!k || bezigMet) return;
+      if (k.dataset.keuze === 'nee') return achter.remove();
+      bezigMet = true;
+      var herstel = bezig(k, 'Overslaan…');
+      roep('nmbrsDocumentenOverslaanBulk', [true], function (r) {
+        herstel(); k.remove(); bezigMet = false;
+        var goed = 0;
+        r.lijst.forEach(function (x) {
+          var vak = achter.querySelector('[data-doc="' + x.id + '"] .bulk-uitkomst');
+          if (x.uitkomst === 'ok') goed++;
+          if (vak) vak.innerHTML = x.uitkomst === 'ok' ? ' · <span class="klaar-tekst">✓ overgeslagen, Nmbrs verwerkt</span>' :
+            ' · <span class="fout">' + esc(x.uitkomst || '') + '</span>';
+        });
+        toon('Klaar: ' + goed + ' van ' + r.lijst.length + ' overgeslagen.');
+        laad(true);
+      }, function () { herstel(); bezigMet = false; });
+    });
+    document.body.appendChild(achter);
+    achter.querySelector('[data-keuze="nee"]').focus();
+  }
+
   $('bulkNmbrsKnop').addEventListener('click', function () {
     var knop = this;
     var herstel = bezig(knop, 'Proefrun voor allen…');
@@ -490,6 +534,7 @@
     $('formulier').hidden = false;
     $('nieuwKnop').hidden = true;
     $('bulkNmbrsKnop').hidden = true;
+    $('bulkDocKnop').hidden = true;
     $('f-voornaam').focus();
   });
 
@@ -497,6 +542,7 @@
     $('formulier').hidden = true;
     $('nieuwKnop').hidden = false;
     $('bulkNmbrsKnop').hidden = false;
+    $('bulkDocKnop').hidden = false;
   });
 
   $('f-vervoer').addEventListener('click', function (e) {
@@ -661,10 +707,16 @@
       (d.nmbrsKoppeling ? '<p class="klaar-tekst">✓ ' + (d.nmbrsKoppeling.aangemaakt ? 'Aangemaakt in' : 'Gekoppeld aan') + ' Nmbrs' +
         (d.nmbrsKoppeling.op ? ' (' + esc(d.nmbrsKoppeling.op) + (d.nmbrsKoppeling.door ? ' · ' + esc(d.nmbrsKoppeling.door) : '') + ')' : '') +
         '</p>' : '') +
+      (a && a.overgeslagen && a.overgeslagen.length ? '<p class="klein mt12">Overgeslagen (staat in Drive, niet in Nmbrs): ' +
+        esc(a.overgeslagen.join(', ')) + '.</p>' : '') +
       (onvolledig ? '<div class="fout mt12">Aanmaken in Nmbrs onvolledig: ' + a.gedaan + ' van ' + a.totaal + ' stappen gelukt. ' +
         'Ontbrekend: ' + esc(a.ontbrekend.join(', ')) + '.</div>' : '') +
       '<div class="knoppen-rij mt12"><button class="knop licht klein-knop" data-actie="nmbrs-proefrun">Proefrun Nmbrs</button>' +
       (onvolledig ? '<button class="knop klein-knop" data-actie="nmbrs-aanmaken">Ontbrekende stappen afmaken</button>' : '') +
+      (onvolledig ? a.openDocumenten.map(function (doc) {
+        return '<button class="knop licht klein-knop" data-actie="nmbrs-doc-overslaan" data-sleutel="' + esc(doc.sleutel) + '">Overslaan (staat in Drive): ' +
+          esc(doc.label.replace(/^Document: /, '')) + '</button>';
+      }).join('') : '') +
       (d.nmbrsKoppeling ? '' : '<button class="knop klein-knop" data-actie="nmbrs-aanmaken"' + (d.nmbrsNietAanmaken ? ' disabled' : '') +
         '>Aanmaken in Nmbrs</button>' +
         '<button class="knop licht klein-knop" data-actie="nmbrs-koppel">Bestaande Nmbrs-medewerker koppelen</button>') +
@@ -1183,6 +1235,19 @@
     if (actie === 'sides-vernieuw') {
       var herstelR = bezig(el, 'Vernieuwen…');
       roep('detail', [id], function (d) { toonDetail(d); }, herstelR);
+      return;
+    }
+    if (actie === 'nmbrs-doc-overslaan') {
+      var label = el.textContent.replace(/^Overslaan \(staat in Drive\): /, '');
+      bevestig('Documentstap overslaan?', label + ' wordt niet naar Nmbrs geüpload; het staat in Drive in de map van de medewerker. ' +
+        'De stap telt als klaar en komt in het logboek. Zijn daarna alle stappen klaar, dan gaat Nmbrs verwerkt aan.', 'Overslaan').then(function (ja) {
+        if (!ja) return;
+        var herstelO = bezig(el, 'Overslaan…');
+        roep('nmbrsDocumentOverslaan', [id, el.dataset.sleutel], function (d) {
+          toonDetail(d); laad(true);
+          toon(d.nmbrsVerwerkt ? 'Overgeslagen. Alle stappen klaar; Nmbrs verwerkt staat aan.' : 'Overgeslagen en vastgelegd in het logboek.');
+        }, herstelO);
+      });
       return;
     }
     if (actie === 'nmbrs-proefrun') {
