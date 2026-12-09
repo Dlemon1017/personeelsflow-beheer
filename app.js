@@ -582,6 +582,7 @@
       (d.nmbrsKoppeling ? '' : '<button class="knop klein-knop" data-actie="nmbrs-aanmaken"' + (d.nmbrsNietAanmaken ? ' disabled' : '') +
         '>Aanmaken in Nmbrs</button>' +
         '<button class="knop licht klein-knop" data-actie="nmbrs-koppel">Bestaande Nmbrs-medewerker koppelen</button>') +
+      (d.nmbrsNietAanmaken && !d.nmbrsKoppeling ? '<button class="knop licht klein-knop" data-actie="nmbrs-aanmaken" data-toch="1">Toch aanmaken…</button>' : '') +
       '</div>' + (d.nmbrsNietAanmaken && !d.nmbrsKoppeling ? '<p class="fout">' + esc(d.nmbrsNietAanmaken) + '</p>' : '') +
       (d.nmbrsVerwerkt ? '<p class="klaar-tekst">✓ Nmbrs verwerkt</p>'
       : '<button class="knop mt12" data-actie="verwerkt" data-welk="nmbrs">Nmbrs verwerkt</button>') + '</div>';
@@ -738,7 +739,7 @@
       achter.addEventListener('click', function (e) {
         if (e.target === achter) return sluit(false);
         var k = e.target.closest('[data-keuze]');
-        if (k) sluit(k.dataset.keuze === 'ja');
+        if (k) sluit(k.dataset.keuze === 'ja' ? true : k.dataset.keuze === 'toch' ? 'toch' : false);
       });
       document.addEventListener('keydown', toets);
       document.body.appendChild(achter);
@@ -802,7 +803,8 @@
             'Schrijven naar Nmbrs staat uit (Instellingen › nmbrs_schrijven_aan).') + '</p>') +
         '<div class="dialoog-knoppen"><button class="knop licht" data-keuze="nee">Terug</button>' +
         (r.kanAanmaken ? '<button class="knop" data-keuze="ja">' + (r.hervatten ? 'Bevestigen: afmaken' : 'Bevestigen: aanmaken in Nmbrs') +
-          '</button>' : '') + '</div></div>';
+          '</button>' : '') +
+        (!r.kanAanmaken && r.kanTochAanmaken ? '<button class="knop gevaar" data-keuze="toch">Toch aanmaken…</button>' : '') + '</div></div>';
       function sluit(uitkomst) { document.removeEventListener('keydown', toets); achter.remove(); klaar(uitkomst); }
       function toets(e) { if (e.key === 'Escape') sluit(false); }
       achter.addEventListener('click', function (e) {
@@ -1112,8 +1114,17 @@
         herstelA();
         aanmaakDialoog(r).then(function (ja) {
           if (!ja) return;
+          if (ja !== 'toch') return start(false);
+          // Extra bevestiging: start in een eerdere periode.
+          bevestig('Toch aanmaken in Nmbrs?', r.eerderePeriode + ' Alles wordt aangemaakt zoals in het plan (adres, loonheffing, SVW en ' +
+            'functie vanaf de startmaand); BSN en IBAN gelden dan pas vanaf de huidige periode. Banvo moet BSN en IBAN vanaf de ' +
+            'startmaand zelf invullen; dat staat ook in de mail aan info@.', 'Ja, toch aanmaken', true).then(function (zeker) {
+            if (zeker) start(true);
+          });
+        });
+        function start(toch) {
           var herstelA2 = bezig(el, 'Aanmaken in Nmbrs…');
-          roep('nmbrsAanmaken', [id], function (d) {
+          roep('nmbrsAanmaken', [id, toch], function (d) {
             toonDetail(d); laad(true);
             var u = d.nmbrsAanmaken || {};
             if (u.ok) { toon('Aangemaakt in Nmbrs (' + u.uitgevoerd + ' stappen). Nmbrs verwerkt staat aan.'); return; }
@@ -1122,7 +1133,7 @@
               '<p>De stappen daarvoor zijn wel opgeslagen. Los het probleem op en klik op de Nmbrs-kaart op ' +
               '<strong>Ontbrekende stappen afmaken</strong>. Er wordt dan geen tweede medewerker aangemaakt.</p>');
           }, herstelA2);
-        });
+        }
       }, herstelA);
       return;
     }
