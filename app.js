@@ -71,7 +71,7 @@
    */
   var ALLEEN_LEZEN = ['overzicht', 'detail', 'miniaturen', 'voorbeeld', 'bestand', 'fotoGroot'];
   // Lezen in Nmbrs (kan even duren): niet dubbel versturen, maar de lijst ook niet als verouderd markeren.
-  var NMBRS_LEZEN = ['nmbrsProefrun', 'nmbrsKandidaten', 'nmbrsRedenen'];
+  var NMBRS_LEZEN = ['nmbrsProefrun', 'nmbrsBulkProefrun', 'nmbrsKandidaten', 'nmbrsRedenen'];
   // Achtergrondaanroepen: mislukken mag nooit een rode balk geven (de gegevens staan al op het scherm).
   var ACHTERGROND = ['miniaturen', 'voorbeeld'];
 
@@ -401,16 +401,84 @@
     });
   }
 
+  // Alle klaarstaande (Getekend, nog niet in Nmbrs) aanmaken: eerst proefrun voor allen, dan na één bevestiging
+  // alleen wie geen open punten heeft, één voor één. Geen "Toch aanmaken" in bulk.
+  $('bulkNmbrsKnop').addEventListener('click', function () {
+    var knop = this;
+    var herstel = bezig(knop, 'Proefrun voor allen…');
+    roep('nmbrsBulkProefrun', [], function (r) { herstel(); bulkNmbrsDialoog(r); }, herstel);
+  });
+
+  function bulkNmbrsDialoog(r) {
+    var achter = document.createElement('div');
+    achter.className = 'dialoog-achter';
+    var rij = function (x, extra) {
+      return '<li data-bulk="' + esc(x.id) + '"><strong>' + esc(x.naam) + '</strong> <span class="klein">(' + esc(x.id) +
+        ', start ' + esc(x.startdatum) + ')</span>' + (extra || '') + ' <span class="bulk-uitkomst"></span></li>';
+    };
+    var kanAan = r.schrijvenAan && r.kan.length;
+    achter.innerHTML = '<div class="dialoog groot" role="dialog" aria-modal="true" aria-labelledby="bTitel">' +
+      '<h2 id="bTitel">Alle klaarstaande aanmaken in Nmbrs</h2><p>Proefrun voor iedereen met status Getekend die nog niet ' +
+      'in Nmbrs staat. Er is nog niets naar Nmbrs gegaan.</p>' +
+      '<h3>Kan aangemaakt worden (' + r.kan.length + ')</h3>' +
+      (r.kan.length ? '<ul>' + r.kan.map(function (x) { return rij(x); }).join('') + '</ul>' : '<p class="klein">Niemand.</p>') +
+      '<h3>Niet (open punten) (' + r.niet.length + ')</h3>' +
+      (r.niet.length ? '<ul>' + r.niet.map(function (x) {
+        return rij(x, '<div class="fout">' + x.redenen.map(esc).join('<br>') + '</div>');
+      }).join('') + '</ul>' : '<p class="klein">Niemand.</p>') +
+      (r.niet.length ? '<p class="klein">"Toch aanmaken" (start in eerdere periode) kan alleen per medewerker, op de Nmbrs-kaart.</p>' : '') +
+      (r.schrijvenAan ? '' : '<p class="fout">Schrijven naar Nmbrs staat uit (Instellingen › nmbrs_schrijven_aan).</p>') +
+      '<div class="dialoog-knoppen"><button class="knop licht" data-keuze="nee">Sluiten</button>' +
+      (kanAan ? '<button class="knop" data-keuze="ja">Bevestigen: ' + r.kan.length + ' aanmaken in Nmbrs</button>' : '') +
+      '</div></div>';
+    var bezigMet = false;
+    achter.addEventListener('click', function (e) {
+      if (e.target === achter && !bezigMet) return achter.remove();
+      var k = e.target.closest('[data-keuze]');
+      if (!k || bezigMet) return;
+      if (k.dataset.keuze === 'nee') { achter.remove(); return; }
+      bezigMet = true;
+      k.remove();
+      var sluit = achter.querySelector('[data-keuze="nee"]');
+      sluit.disabled = true;
+      var ids = r.kan.map(function (x) { return x.id; });
+      var gelukt = 0;
+      (function volgende(i) {
+        if (i >= ids.length) {
+          bezigMet = false; sluit.disabled = false;
+          toon('Klaar: ' + gelukt + ' van ' + ids.length + ' aangemaakt in Nmbrs.');
+          laad(true);
+          return;
+        }
+        var vak = achter.querySelector('[data-bulk="' + ids[i] + '"] .bulk-uitkomst');
+        vak.textContent = ' · bezig…';
+        roep('nmbrsAanmaken', [ids[i]], function (d) {
+          var u = d.nmbrsAanmaken || {};
+          if (u.ok) { gelukt++; vak.innerHTML = ' · <span class="klaar-tekst">✓ aangemaakt (' + u.uitgevoerd + ' stappen)</span>'; }
+          else vak.innerHTML = ' · <span class="fout">gestopt bij ' + esc(u.mislukt || '?') + ': ' + esc(u.melding || '') + '</span>';
+          volgende(i + 1);
+        }, function (e) {
+          vak.innerHTML = ' · <span class="fout">niet aangemaakt: ' + esc((e && e.message) || 'fout') + '</span>';
+          volgende(i + 1);
+        }, true);
+      })(0);
+    });
+    document.body.appendChild(achter);
+    achter.querySelector('[data-keuze="nee"]').focus();
+  }
+
   $('nieuwKnop').addEventListener('click', function () {
     resetFormulier();
     $('formulier').hidden = false;
     $('nieuwKnop').hidden = true;
+    $('bulkNmbrsKnop').hidden = true;
     $('f-voornaam').focus();
   });
 
   $('annuleerForm').addEventListener('click', function () {
     $('formulier').hidden = true;
     $('nieuwKnop').hidden = false;
+    $('bulkNmbrsKnop').hidden = false;
   });
 
   $('f-vervoer').addEventListener('click', function (e) {
