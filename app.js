@@ -1077,47 +1077,96 @@
     });
   }
 
-  var CORRECTIE_LABELS = { roepnaam: 'Roepnaam', voornamen: 'Voornamen', tussenvoegsel: 'Tussenvoegsel', achternaam: 'Achternaam',
-    straat: 'Straat', huisnummer: 'Huisnummer', toevoeging: 'Toevoeging', postcode: 'Postcode', woonplaats: 'Woonplaats',
-    mobiel: 'Mobiel', noodcontact_naam: 'Noodcontact', noodcontact_relatie: 'Relatie noodcontact', noodcontact_telefoon: 'Telefoon noodcontact',
-    nationaliteit: 'Nationaliteit', geboorteland: 'Geboorteland' };
+  // Alle velden van het intakeformulier, plus de startdatum. [veld, label, keuzes (select) of null]
+  var CORRECTIE_GROEPEN = [
+    ['Persoon', [['roepnaam', 'Roepnaam'], ['voornamen', 'Voornamen'], ['tussenvoegsel', 'Tussenvoegsel'], ['achternaam', 'Achternaam'],
+      ['geslacht', 'Geslacht', ['man', 'vrouw', 'anders']], ['geboortedatum', 'Geboortedatum (dd-mm-jjjj)'], ['geboorteplaats', 'Geboorteplaats'],
+      ['geboorteland', 'Geboorteland'], ['nationaliteit', 'Nationaliteit'], ['id_soort', 'Soort ID-bewijs', ['paspoort', 'id-kaart', 'verblijfsdocument']]]],
+    ['Adres en contact', [['straat', 'Straat'], ['huisnummer', 'Huisnummer'], ['toevoeging', 'Toevoeging'], ['postcode', 'Postcode'],
+      ['woonplaats', 'Woonplaats'], ['mobiel', 'Mobiel'], ['email', 'E-mail'], ['noodcontact_naam', 'Noodcontact'],
+      ['noodcontact_relatie', 'Relatie noodcontact'], ['noodcontact_telefoon', 'Telefoon noodcontact']]],
+    ['Dienstverband', [['startdatum', 'Startdatum (dd-mm-jjjj)']]],
+    ['Gevoelig: alleen met reden; gaat naar Banvo', [['bsn', 'BSN'], ['iban', 'IBAN'], ['loonheffingskorting', 'Loonheffingskorting', ['ja', 'nee']],
+      ['alleenstaande_ouderenkorting', 'Alleenstaande-ouderenkorting', ['ja', 'nee']]]]
+  ];
+  var CORRECTIE_VELDEN = [].concat.apply([], CORRECTIE_GROEPEN.map(function (g) { return g[1]; }));
+  var GEVOELIG = ['bsn', 'iban', 'loonheffingskorting', 'alleenstaande_ouderenkorting'];
 
-  /** Venster "Gegevens corrigeren": naam, adres, telefoon, noodcontact, nationaliteit en geboorteland (niet BSN, IBAN, loonheffingskorting). */
+  /** Venster "Gegevens corrigeren": alle velden van het intakeformulier en de startdatum. */
   function corrigeerDialoog(id, huidig) {
     var achter = document.createElement('div');
     achter.className = 'dialoog-achter';
     achter.innerHTML = '<div class="dialoog groot" role="dialog" aria-modal="true" aria-labelledby="cTitel">' +
-      '<h2 id="cTitel">Gegevens corrigeren</h2><p>BSN, IBAN en loonheffingskorting kan alleen de medewerker wijzigen.</p>' +
-      Object.keys(CORRECTIE_LABELS).map(function (v) {
-        return '<label for="c-' + v + '">' + CORRECTIE_LABELS[v] + '</label><input id="c-' + v + '" data-veld="' + v + '">' +
-          '<div class="fout" data-cfout="' + v + '"></div>';
-      }).join('') + '<div class="dialoog-knoppen"><button class="knop licht" data-keuze="nee">Annuleren</button>' +
+      '<h2 id="cTitel">Gegevens corrigeren</h2>' +
+      CORRECTIE_GROEPEN.map(function (g) {
+        return '<h3 class="groep">' + esc(g[0]) + '</h3>' + g[1].map(function (f) {
+          var v = f[0];
+          var invoer = f[2] ? '<select id="c-' + v + '" data-veld="' + v + '"><option value="">–</option>' + f[2].map(function (o) {
+            return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('') + '</select>' :
+            '<input id="c-' + v + '" data-veld="' + v + '">';
+          return '<label for="c-' + v + '">' + esc(f[1]) + '</label>' + invoer + '<div class="fout" data-cfout="' + v + '"></div>';
+        }).join('');
+      }).join('') +
+      '<p class="klein">Startdatum wijzigen maakt een nieuw contract en mailt de ondertekenlink (niet als de medewerker al in Nmbrs staat). ' +
+      'Geboortedatum: leeftijd en loon worden opnieuw berekend; na het tekenen alleen als de leeftijd op de startdatum gelijk blijft. ' +
+      'Loonheffingskorting: de medewerker krijgt de wijzigingslink om een nieuwe verklaring te tekenen.</p>' +
+      '<div id="c-redenblok" hidden><label for="c-reden">Reden (verplicht bij gevoelige gegevens)</label><input id="c-reden">' +
+      '<div class="fout" data-cfout="reden"></div></div>' +
+      '<div class="dialoog-knoppen"><button class="knop licht" data-keuze="nee">Annuleren</button>' +
       '<button class="knop" data-keuze="ja">Opslaan</button></div></div>';
-    Object.keys(CORRECTIE_LABELS).forEach(function (v) { achter.querySelector('#c-' + v).value = huidig[v] || ''; });
+    CORRECTIE_VELDEN.forEach(function (f) { achter.querySelector('#c-' + f[0]).value = huidig[f[0]] || ''; });
+    function gewijzigd() {
+      var velden = {};
+      CORRECTIE_VELDEN.forEach(function (f) {
+        var w = achter.querySelector('#c-' + f[0]).value;
+        if (w !== (huidig[f[0]] || '')) velden[f[0]] = w;
+      });
+      return velden;
+    }
+    function gevoeligGewijzigd() { return Object.keys(gewijzigd()).filter(function (v) { return GEVOELIG.indexOf(v) !== -1; }); }
+    achter.addEventListener('input', function () { achter.querySelector('#c-redenblok').hidden = !gevoeligGewijzigd().length; });
+    achter.addEventListener('change', function () { achter.querySelector('#c-redenblok').hidden = !gevoeligGewijzigd().length; });
     achter.addEventListener('click', function (e) {
       if (e.target === achter) return achter.remove();
       var k = e.target.closest('[data-keuze]');
       if (!k) return;
       if (k.dataset.keuze === 'nee') return achter.remove();
-      var velden = {};
-      Object.keys(CORRECTIE_LABELS).forEach(function (v) {
-        var w = achter.querySelector('#c-' + v).value;
-        if (w !== (huidig[v] || '')) velden[v] = w;
-      });
+      var velden = gewijzigd();
       if (!Object.keys(velden).length) { achter.remove(); return; }
-      var herstel = bezig(k, 'Opslaan…');
-      roep('corrigeer', [id, velden, huidig], function (r) {
-        if (r.fouten) {
-          herstel();
-          Array.prototype.forEach.call(achter.querySelectorAll('[data-cfout]'), function (el) { el.textContent = r.fouten[el.dataset.cfout] || ''; });
-          return;
-        }
-        achter.remove();
-        if (r.id) { toonDetail(r); return; } // "Intussen gewijzigd": actuele gegevens, melding komt via roep()
-        if (r.detail) toonDetail(r.detail);
-        toon(r.niets ? 'Er was niets gewijzigd.' : 'Gegevens gecorrigeerd en vastgelegd in tab Wijzigingen.');
-        laad(true);
-      }, function () { herstel(); achter.remove(); });
+      var reden = achter.querySelector('#c-reden').value.trim();
+      var gevoelig = gevoeligGewijzigd();
+      if (gevoelig.length && reden.length < 3) {
+        achter.querySelector('[data-cfout="reden"]').textContent = 'Geef een reden.';
+        achter.querySelector('#c-reden').focus();
+        return;
+      }
+      var labels = gevoelig.map(function (v) { return CORRECTIE_VELDEN.filter(function (f) { return f[0] === v; })[0][1]; });
+      var extra = gevoelig.length ? bevestig('Gevoelige gegevens wijzigen?', 'Je wijzigt: ' + labels.join(', ') + '. Reden: "' + reden + '". ' +
+        'Dit komt in Wijzigingen en bij "Doorgeven aan Banvo"' + (gevoelig.indexOf('loonheffingskorting') !== -1 ?
+        '; de medewerker krijgt de wijzigingslink om een nieuwe verklaring loonheffingen te tekenen' : '') + '.', 'Ja, wijzigen', true) :
+        velden.startdatum ? bevestig('Startdatum wijzigen?', 'Nieuwe startdatum ' + velden.startdatum + ': einddatum, proeftijd en loon ' +
+        'worden opnieuw berekend, er komt een nieuw contract en de medewerker krijgt de ondertekenlink opnieuw.', 'Ja, wijzigen') :
+        Promise.resolve(true);
+      extra.then(function (ja) {
+        if (!ja) return;
+        var herstel = bezig(k, 'Opslaan…');
+        roep('corrigeer', [id, velden, huidig, reden], function (r) {
+          if (r.fouten) {
+            herstel();
+            if (r.fouten.reden) achter.querySelector('#c-redenblok').hidden = false;
+            Array.prototype.forEach.call(achter.querySelectorAll('[data-cfout]'), function (el) { el.textContent = r.fouten[el.dataset.cfout] || ''; });
+            return;
+          }
+          achter.remove();
+          if (r.id) { toonDetail(r); return; } // "Intussen gewijzigd": actuele gegevens, melding komt via roep()
+          if (r.detail) toonDetail(r.detail);
+          var meld = (r.meldingen || []).join(' ');
+          if (r.niets && !meld) toon('Er was niets gewijzigd.');
+          else if (meld) infoDialoog('Gegevens gecorrigeerd', '<p>Vastgelegd in tab Wijzigingen.</p><p>' + esc(meld) + '</p>');
+          else toon('Gegevens gecorrigeerd en vastgelegd in tab Wijzigingen.');
+          laad(true);
+        }, function () { herstel(); achter.remove(); });
+      });
     });
     var na = achter.querySelector('[data-cfout="toevoeging"]');
     var melding = document.createElement('p');
