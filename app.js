@@ -412,16 +412,17 @@
   function bulkNmbrsDialoog(r) {
     var achter = document.createElement('div');
     achter.className = 'dialoog-achter';
-    var rij = function (x, extra) {
-      return '<li data-bulk="' + esc(x.id) + '"><strong>' + esc(x.naam) + '</strong> <span class="klein">(' + esc(x.id) +
-        ', start ' + esc(x.startdatum) + ')</span>' + (extra || '') + ' <span class="bulk-uitkomst"></span></li>';
+    var rij = function (x, extra, vink) {
+      var tekst = '<strong>' + esc(x.naam) + '</strong> <span class="klein">(' + esc(x.id) + ', start ' + esc(x.startdatum) + ')</span>';
+      return '<li data-bulk="' + esc(x.id) + '">' + (vink ? '<label class="vink-regel"><input type="checkbox" data-bulkvink="' +
+        esc(x.id) + '" checked> ' + tekst + '</label>' : tekst) + (extra || '') + ' <span class="bulk-uitkomst"></span></li>';
     };
     var kanAan = r.schrijvenAan && r.kan.length;
     achter.innerHTML = '<div class="dialoog groot" role="dialog" aria-modal="true" aria-labelledby="bTitel">' +
       '<h2 id="bTitel">Alle klaarstaande aanmaken in Nmbrs</h2><p>Proefrun voor iedereen met status Getekend die nog niet ' +
       'in Nmbrs staat. Er is nog niets naar Nmbrs gegaan.</p>' +
       '<h3>Kan aangemaakt worden (' + r.kan.length + ')</h3>' +
-      (r.kan.length ? '<ul>' + r.kan.map(function (x) { return rij(x); }).join('') + '</ul>' : '<p class="klein">Niemand.</p>') +
+      (r.kan.length ? '<ul>' + r.kan.map(function (x) { return rij(x, '', true); }).join('') + '</ul>' : '<p class="klein">Niemand.</p>') +
       '<h3>Niet (open punten) (' + r.niet.length + ')</h3>' +
       (r.niet.length ? '<ul>' + r.niet.map(function (x) {
         return rij(x, '<div class="fout">' + x.redenen.map(esc).join('<br>') + '</div>');
@@ -432,16 +433,33 @@
       (kanAan ? '<button class="knop" data-keuze="ja">Bevestigen: ' + r.kan.length + ' aanmaken in Nmbrs</button>' : '') +
       '</div></div>';
     var bezigMet = false;
+    var aangevinkt = function () {
+      return [].slice.call(achter.querySelectorAll('[data-bulkvink]')).filter(function (c) { return c.checked; })
+        .map(function (c) { return c.dataset.bulkvink; });
+    };
+    achter.addEventListener('change', function (e) {
+      if (!e.target.matches('[data-bulkvink]')) return;
+      var ja = achter.querySelector('[data-keuze="ja"]');
+      if (!ja) return;
+      var n = aangevinkt().length;
+      ja.textContent = 'Bevestigen: ' + n + ' aanmaken in Nmbrs';
+      ja.disabled = n === 0;
+    });
     achter.addEventListener('click', function (e) {
       if (e.target === achter && !bezigMet) return achter.remove();
       var k = e.target.closest('[data-keuze]');
       if (!k || bezigMet) return;
       if (k.dataset.keuze === 'nee') { achter.remove(); return; }
+      var ids = aangevinkt();
+      if (!ids.length) return;
       bezigMet = true;
       k.remove();
+      [].slice.call(achter.querySelectorAll('[data-bulkvink]')).forEach(function (c) {
+        c.disabled = true;
+        if (!c.checked) c.closest('li').querySelector('.bulk-uitkomst').textContent = ' · overgeslagen (uitgevinkt)';
+      });
       var sluit = achter.querySelector('[data-keuze="nee"]');
       sluit.disabled = true;
-      var ids = r.kan.map(function (x) { return x.id; });
       var gelukt = 0;
       (function volgende(i) {
         if (i >= ids.length) {
