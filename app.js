@@ -508,13 +508,16 @@
       (function volgende(i) {
         if (i >= ids.length) {
           bezigMet = false; sluit.disabled = false;
-          toon('Klaar: ' + gelukt + ' van ' + ids.length + ' aangemaakt in Nmbrs.');
           laad(true);
+          // Eén mail aan Banvo met alle namen die nu in Nmbrs staan.
+          roep('nmbrsBanvoMelden', [ids], function (b) {
+            toon('Klaar: ' + gelukt + ' van ' + ids.length + ' aangemaakt in Nmbrs.' + (b.melding ? ' ' + b.melding : ''));
+          }, function () { toon('Klaar: ' + gelukt + ' van ' + ids.length + ' aangemaakt in Nmbrs. Mail aan Banvo niet gelukt.'); }, true);
           return;
         }
         var vak = achter.querySelector('[data-bulk="' + ids[i] + '"] .bulk-uitkomst');
         vak.textContent = ' · bezig…';
-        roep('nmbrsAanmaken', [ids[i]], function (d) {
+        roep('nmbrsAanmaken', [ids[i], false, true], function (d) {
           var u = d.nmbrsAanmaken || {};
           if (u.ok) { gelukt++; vak.innerHTML = ' · <span class="klaar-tekst">✓ aangemaakt (' + u.uitgevoerd + ' stappen)</span>'; }
           else vak.innerHTML = ' · <span class="fout">gestopt bij ' + esc(u.mislukt || '?') + ': ' + esc(u.melding || '') + '</span>';
